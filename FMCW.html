@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>インタラクティブに学ぶ！FMCWレーダーの仕組み</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', 'Inter', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#151e32',
+              900: '#0f172a',
+              950: '#090d16',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #090d16;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+    /* Custom Range Slider Styling */
+    input[type=range] {
+      -webkit-appearance: none;
+      background: transparent;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 20px;
+      width: 20px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      margin-top: -7px;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+      border: 2px solid #ffffff;
+      transition: transform 0.1s ease;
+    }
+    input[type=range]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%;
+      height: 6px;
+      cursor: pointer;
+      background: #1e293b;
+      border-radius: 999px;
+      border: 1px solid #334155;
+    }
+    input[type=range].amber-slider::-webkit-slider-thumb {
+      background: #fb923c;
+      box-shadow: 0 0 10px rgba(251, 146, 60, 0.7);
+    }
+    .glow-cyan {
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.15);
+    }
+    .glow-amber {
+      box-shadow: 0 0 20px rgba(251, 146, 60, 0.15);
+    }
+    .glow-emerald {
+      box-shadow: 0 0 20px rgba(52, 211, 153, 0.15);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-sky-500 selection:text-white">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+            インタラクティブに学ぶ！<span class="text-sky-400">FMCWレーダー</span>の仕組み
+          </h1>
+          <p class="text-xs text-slate-400">
+            Frequency-Modulated Continuous-Wave（周波数変調連続波）の原理を視覚化
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 self-end sm:self-auto">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-sky-500/10 text-sky-300 border border-sky-500/20">
+          <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+          自動運転・ドローンで活用
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Intro Banner -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div class="lg:col-span-8 space-y-2">
+          <div class="inline-block px-2.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-xs font-semibold tracking-wide">
+            そもそも FMCW レーダーとは？
+          </div>
+          <h2 class="text-xl sm:text-2xl font-bold text-white leading-snug">
+            電波の「高さ（周波数）」を連続的に変化させて、<span class="text-sky-400">距離</span>と<span class="text-amber-400">速度</span>を同時に測る技術！
+          </h2>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            従来のパルスレーダーが「やまびこ」のように電波を飛ばしてから跳ね返るまでの時間を直接タイマーで測るのに対し、FMCWレーダーは<strong>周波数が時間とともに変化する連続波（チャープ波）</strong>を送信します。戻ってきた電波との<strong>「周波数のズレ（ビート周波数）」</strong>を調べることで、超高速な光の速さの時間を直接測らなくても、ミリ単位の距離や相対速度を正確に計算できます。
+          </p>
+        </div>
+        <div class="lg:col-span-4 grid grid-cols-2 gap-3">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 text-center">
+            <div class="text-sky-400 font-bold text-lg">距離 (R)</div>
+            <div class="text-xs text-slate-400 mt-1">電波の往復時間遅れ<br><span class="text-slate-200 font-mono">Δt</span> から算出</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 text-center">
+            <div class="text-amber-400 font-bold text-lg">速度 (v)</div>
+            <div class="text-xs text-slate-400 mt-1">ドップラー効果のズレ<br><span class="text-slate-200 font-mono">fd</span> から算出</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Guided Step-by-Step Walkthrough Navigation -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+          ステップ別・原理ガイド（クリックすると下のシミュレーターが連動します）
+        </h3>
+        <span class="text-xs text-slate-500">自由にスライダーを動かすこともできます</span>
+      </div>
+
+      <!-- Step Buttons -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-4" id="step-buttons">
+        <button onclick="selectStep(1)" id="btn-step-1" class="step-btn text-left p-3 rounded-xl border transition-all bg-sky-500/15 border-sky-500 text-white shadow-md">
+          <div class="text-xs font-bold text-sky-400">STEP 1</div>
+          <div class="font-bold text-sm mt-0.5">チャープ波とは？</div>
+        </button>
+        <button onclick="selectStep(2)" id="btn-step-2" class="step-btn text-left p-3 rounded-xl border transition-all bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700">
+          <div class="text-xs font-bold text-slate-400">STEP 2</div>
+          <div class="font-bold text-sm mt-0.5">距離の測り方（静止）</div>
+        </button>
+        <button onclick="selectStep(3)" id="btn-step-3" class="step-btn text-left p-3 rounded-xl border transition-all bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700">
+          <div class="text-xs font-bold text-slate-400">STEP 3</div>
+          <div class="font-bold text-sm mt-0.5">速度の測り方（移動）</div>
+        </button>
+        <button onclick="selectStep(4)" id="btn-step-4" class="step-btn text-left p-3 rounded-xl border transition-all bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700">
+          <div class="text-xs font-bold text-slate-400">STEP 4</div>
+          <div class="font-bold text-sm mt-0.5">ミキサーとFFT解析</div>
+        </button>
+      </div>
+
+      <!-- Step Explanation Card -->
+      <div id="step-explanation" class="bg-slate-950/90 border border-slate-800 rounded-xl p-4 sm:p-5 text-sm leading-relaxed text-slate-200">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- Main Interactive Simulator Section -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Left Column: Controls & Live Calculation Dashboard (4 cols on lg) -->
+      <div class="lg:col-span-4 space-y-6">
+
+        <!-- Control Panel -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-5">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 class="font-bold text-base text-white flex items-center gap-2">
+              <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+              </svg>
+              シミュレーター操作
+            </h3>
+
+            <!-- Play / Pause & Slow-mo -->
+            <div class="flex items-center gap-1.5">
+              <button id="btn-play-pause" onclick="togglePlay()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white border border-slate-700 transition flex items-center gap-1">
+                <span id="play-icon">⏸</span>
+                <span id="play-text">一時停止</span>
+              </button>
+              <button id="btn-slowmo" onclick="toggleSlowMo()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 border border-slate-700 transition" title="電波の伝搬をじっくり観察">
+                🐢 スロー
+              </button>
+            </div>
+          </div>
+
+          <!-- Distance Slider -->
+          <div class="space-y-2">
+            <div class="flex justify-between items-center">
+              <label for="slider-distance" class="text-sm font-semibold text-slate-200 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>
+                ターゲットまでの距離 (R)
+              </label>
+              <span class="font-mono font-bold text-sky-400 text-base bg-sky-500/10 px-2.5 py-0.5 rounded-md border border-sky-500/20">
+                <span id="val-distance">50</span> m
+              </span>
+            </div>
+            <input type="range" id="slider-distance" min="10" max="100" step="1" value="50" class="w-full" />
+            <div class="flex justify-between text-[11px] text-slate-500 font-mono">
+              <span>10m (近い)</span>
+              <span>50m</span>
+              <span>100m (遠い)</span>
+            </div>
+          </div>
+
+          <!-- Velocity Slider -->
+          <div class="space-y-2 pt-1">
+            <div class="flex justify-between items-center">
+              <label for="slider-velocity" class="text-sm font-semibold text-slate-200 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
+                ターゲットの相対速度 (v)
+              </label>
+              <span class="font-mono font-bold text-amber-400 text-base bg-amber-500/10 px-2.5 py-0.5 rounded-md border border-amber-500/20">
+                <span id="val-velocity">0</span> m/s
+              </span>
+            </div>
+            <input type="range" id="slider-velocity" min="-30" max="30" step="1" value="0" class="w-full amber-slider" />
+            <div class="flex justify-between items-center text-[11px] text-slate-500">
+              <span>-30 m/s (接近)</span>
+              <button onclick="setVelocityZero()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition font-sans">
+                静止 (0 m/s) に戻す
+              </button>
+              <span>+30 m/s (離反)</span>
+            </div>
+            <p id="velocity-status-badge" class="text-xs text-center py-1 px-2 rounded-lg bg-slate-950 border border-slate-800 text-slate-400">
+              状態：ターゲットは静止しています（ドップラー効果なし）
+            </p>
+          </div>
+
+          <!-- Modulation Waveform Toggle -->
+          <div class="pt-2 border-t border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-300">変調方式（チャープの形）</span>
+              <span class="text-[11px] text-slate-500">速度分離には三角波が便利</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="setModulation('triangle')" id="mod-triangle" class="py-2 px-3 rounded-xl text-xs font-bold border transition bg-sky-500/20 border-sky-500 text-sky-300">
+                三角波（Up & Down）
+              </button>
+              <button onclick="setModulation('sawtooth')" id="mod-sawtooth" class="py-2 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200">
+                ノコギリ波（Upのみ）
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Calculation Dashboard -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+          <h3 class="font-bold text-base text-white flex items-center gap-2 border-b border-slate-800 pb-3">
+            <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+            </svg>
+            リアルタイム計測データ（77GHz帯モデル）
+          </h3>
+
+          <div class="grid grid-cols-2 gap-3">
+            <!-- Round trip delay -->
+            <div class="bg-slate-950 border border-slate-800/90 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">往復時間遅れ (Δt = 2R/c)</div>
+              <div class="font-mono font-bold text-base text-sky-300 mt-1">
+                <span id="calc-delay">333.3</span> <span class="text-xs font-normal text-slate-400">ns</span>
+              </div>
+              <div class="text-[10px] text-slate-500 mt-0.5">※1ns = 10億分の1秒</div>
+            </div>
+
+            <!-- Doppler Shift -->
+            <div class="bg-slate-950 border border-slate-800/90 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">ドップラーシフト (fd)</div>
+              <div class="font-mono font-bold text-base text-amber-300 mt-1">
+                <span id="calc-doppler">0.00</span> <span class="text-xs font-normal text-slate-400">kHz</span>
+              </div>
+              <div class="text-[10px] text-slate-500 mt-0.5">近づくと＋ / 遠ざかると−</div>
+            </div>
+          </div>
+
+          <!-- Beat Frequencies -->
+          <div class="bg-slate-950 border border-emerald-500/30 rounded-xl p-3.5 glow-emerald space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-emerald-400">観測されるビート周波数（周波数差）</span>
+              <span class="text-[11px] font-mono text-slate-400">|f_TX - f_RX|</span>
+            </div>
+
+            <div id="beat-triangle-box" class="grid grid-cols-2 gap-2.5">
+              <div class="bg-slate-900/90 rounded-lg p-2.5 border border-slate-800">
+                <div class="text-[11px] text-slate-400">上昇時 (fb_up)</div>
+                <div class="font-mono font-bold text-emerald-300 text-base">
+                  <span id="calc-fb-up">50.0</span> kHz
+                </div>
+              </div>
+              <div class="bg-slate-900/90 rounded-lg p-2.5 border border-slate-800">
+                <div class="text-[11px] text-slate-400">下降時 (fb_down)</div>
+                <div class="font-mono font-bold text-emerald-300 text-base">
+                  <span id="calc-fb-down">50.0</span> kHz
+                </div>
+              </div>
+            </div>
+
+            <div id="beat-sawtooth-box" class="hidden bg-slate-900/90 rounded-lg p-2.5 border border-slate-800">
+              <div class="text-[11px] text-slate-400">ビート周波数 (fb)</div>
+              <div class="font-mono font-bold text-emerald-300 text-lg">
+                <span id="calc-fb-single">50.0</span> kHz
+              </div>
+            </div>
+
+            <!-- Reconstructed Output -->
+            <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
+              <span class="text-slate-400">レーダーの計算結果：</span>
+              <span class="font-mono font-bold text-white">
+                距離 <span class="text-sky-400" id="res-dist">50.0m</span> / 速度 <span class="text-amber-400" id="res-vel">0.0m/s</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Right Column: Visual Canvases (8 cols on lg) -->
+      <div class="lg:col-span-8 space-y-6">
+
+        <!-- Canvas 1: Physical Scene (Radar & Target Wave Propagation) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-bold text-base text-white flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping"></span>
+                ① 電波の送受信イメージ（物理空間）
+              </h3>
+              <p class="text-xs text-slate-400">送信波（シアン）がターゲットに当たり、反射波（オレンジ）として戻ってくる様子</p>
+            </div>
+            <div class="flex items-center gap-4 text-xs">
+              <span class="flex items-center gap-1.5 text-sky-300 font-medium">
+                <span class="w-3 h-1 bg-sky-400 rounded-full inline-block"></span> 送信波 (TX)
+              </span>
+              <span class="flex items-center gap-1.5 text-amber-300 font-medium">
+                <span class="w-3 h-1 bg-amber-400 rounded-full inline-block"></span> 受信波 (RX)
+              </span>
+            </div>
+          </div>
+
+          <div class="relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
+            <canvas id="sceneCanvas" height="190"></canvas>
+          </div>
+        </div>
+
+        <!-- Canvas 2: Frequency vs Time (Chirp Diagram) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-bold text-base text-white flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                ② 周波数 vs 時間グラフ（チャープ波形とビート周波数）
+              </h3>
+              <p class="text-xs text-slate-400">横のズレが「時間遅れ Δt」、縦の差が「ビート周波数 fb」を表します</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-xs">
+              <span class="flex items-center gap-1 text-sky-400 font-semibold">
+                <span class="w-3 h-0.5 bg-sky-400 inline-block"></span> 送信 (TX)
+              </span>
+              <span class="flex items-center gap-1 text-amber-400 font-semibold">
+                <span class="w-3 h-0.5 bg-amber-400 border-b border-dashed border-amber-400 inline-block"></span> 受信 (RX)
+              </span>
+              <span class="flex items-center gap-1 text-emerald-400 font-semibold">
+                <span class="w-2 h-3 bg-emerald-400/40 border border-emerald-400 inline-block"></span> 周波数差 (fb)
+              </span>
+            </div>
+          </div>
+
+          <div class="relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
+            <canvas id="chirpCanvas" height="270"></canvas>
+          </div>
+
+          <!-- Visual Key Formula Callout -->
+          <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex items-start gap-2.5">
+              <div class="px-2 py-1 rounded bg-sky-500/15 text-sky-400 font-mono font-bold shrink-0">距離</div>
+              <div class="text-slate-300">
+                遠いほど往復時間 <span class="text-sky-300 font-mono">Δt</span> が増え、RXが右へズレるため、<span class="text-emerald-400 font-bold">縦の隙間（fb）が大きく</span>なります。
+              </div>
+            </div>
+            <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex items-start gap-2.5">
+              <div class="px-2 py-1 rounded bg-amber-500/15 text-amber-400 font-mono font-bold shrink-0">速度</div>
+              <div class="text-slate-300">
+                近づくとドップラー効果でRX全体が<span class="text-amber-300 font-bold">上へシフト</span>し、上昇時と下降時で <span class="text-emerald-400 font-mono">fb</span> に差が生まれます。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Canvas 3: Beat Signal Waveform & FFT Spectrum -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-bold text-base text-white flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+                ③ ミキサー出力（ビート信号）と FFT 周波数解析
+              </h3>
+              <p class="text-xs text-slate-400">TXとRXを掛け合わせて取り出した「うなり（低周波）」をFFTで周波数ピークに変換</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Left: Beat Sine Wave -->
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <div class="flex justify-between items-center text-xs mb-1.5">
+                <span class="font-semibold text-emerald-400">ビート信号波形 (IF信号)</span>
+                <span class="text-slate-500 font-mono">時間領域</span>
+              </div>
+              <canvas id="beatWaveCanvas" height="150"></canvas>
+              <p class="text-[11px] text-slate-400 mt-2">
+                周波数差が大きいほど、波が細かく（密に）振動します。
+              </p>
+            </div>
+
+            <!-- Right: FFT Spectrum -->
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <div class="flex justify-between items-center text-xs mb-1.5">
+                <span class="font-semibold text-purple-400">FFT スペクトラム解析</span>
+                <span class="text-slate-500 font-mono">周波数領域</span>
+              </div>
+              <canvas id="fftCanvas" height="150"></canvas>
+              <p class="text-[11px] text-slate-400 mt-2">
+                鋭いピークの位置（kHz）を読み取ることで距離と速度を特定！
+              </p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Interactive Mini Quiz Section -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4 mb-5">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-400">理解度チェック</span>
+          <h3 class="text-lg sm:text-xl font-bold text-white mt-0.5">FMCWレーダー・確認クイズ（全3問）</h3>
+        </div>
+        <div id="quiz-score-badge" class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 self-start sm:self-auto">
+          現在の正解数: 0 / 3
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5" id="quiz-container">
+        <!-- Quiz cards injected via JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-slate-800/80 mt-12 py-6 text-center text-xs text-slate-500">
+    <p>FMCWレーダー学習シミュレーター — 視覚化のために時間遅れ（Δt）とドップラーシフト（fd）のスケールを強調表示しています。</p>
+  </footer>
+
+  <script>
+    // ==========================================
+    // 1. Application State & Physical Constants
+    // ==========================================
+    const state = {
+      distance: 50,        // meters (10 to 100)
+      velocity: 0,         // m/s (-30 to +30; negative = approaching, positive = receding)
+      modulation: 'triangle', // 'triangle' or 'sawtooth'
+      isPlaying: true,
+      isSlowMo: false,
+      currentStep: 1,
+      time: 0,             // animation phase
+      quizAnswered: [false, false, false],
+      quizScore: 0
+    };
+
+    // Realistic 77GHz Automotive Radar Reference Parameters (for live math readout)
+    const C = 3e8;               // Speed of light (m/s)
+    const FC = 77e9;             // Carrier frequency: 77 GHz
+    const BW = 150e6;            // Sweep Bandwidth: 150 MHz
+    const T_CHIRP = 1e-3;        // Chirp half-period (ramp duration): 1 ms
+    const SLOPE = BW / T_CHIRP;  // Frequency slope S = 150 GHz/s
+
+    // ==========================================
+    // 2. Guided Walkthrough Content
+    // ==========================================
+    const stepsData = {
+      1: {
+        title: "STEP 1：チャープ波（Chirp）とは？",
+        body: `
+          <p class="mb-2">
+            <strong>「チャープ波」</strong>とは、鳥のさえずり（Chirp）のように、時間とともに<span class="text-sky-400 font-bold">周波数が低い音から高い音へ直線的に変化する波</span>のことです。
+          </p>
+          <p class="text-slate-300">
+            グラフ②の<span class="text-sky-400 font-bold">青い実線（送信波 TX）</span>を見てください。時間が進むにつれて周波数が右肩上がりに上昇し、三角波モードでは頂点に達したあと右肩下がりに下降します。FMCWレーダーはこの波を途切れなく連続して発射し続けます。
+          </p>
+        `,
+        preset: { distance: 45, velocity: 0, modulation: 'triangle' }
+      },
+      2: {
+        title: "STEP 2：距離の測り方（ターゲットが静止している場合）",
+        body: `
+          <p class="mb-2">
+            送信された電波はターゲットに反射して戻ってくるため、往復距離 <code class="bg-slate-800 px-1.5 py-0.5 rounded text-sky-300">2R</code> 分だけ<strong>時間遅れ（Δt）</strong>が発生します。
+          </p>
+          <p class="text-slate-300 mb-2">
+            グラフ②では、<span class="text-amber-400 font-bold">オレンジの破線（受信波 RX）</span>が青い線より右にズレています。その結果、同じ時刻で比べると送信波と受信波の間に<strong>周波数の差（ビート周波数 fb）</strong>が生まれます。
+          </p>
+          <p class="text-emerald-300 font-medium">
+            👉 試してみよう：「ターゲットまでの距離」スライダーを右（100m）へ動かすと、遅れ Δt が大きくなり、縦の隙間（fb）がどんどん広がるのを観察できます！
+          </p>
+        `,
+        preset: { distance: 75, velocity: 0, modulation: 'triangle' }
+      },
+      3: {
+        title: "STEP 3：速度の測り方（ドップラー効果と三角波変調）",
+        body: `
+          <p class="mb-2">
+            ターゲットが動いていると<strong>ドップラー効果</strong>（救急車のサイレンと同じ原理）により、反射波全体の周波数が上下にシフトします（近づくと高く＋、遠ざかると低く−）。
+          </p>
+          <p class="text-slate-300 mb-2">
+            するとグラフ②で<span class="text-amber-400 font-bold">オレンジの線（RX）が上下に動く</span>ため、<strong>周波数上昇時（fb_up）と下降時（fb_down）でビート周波数の大きさが非対称</strong>になります！この2つの平均をとれば「距離」、差をとれば「速度」を完璧に分離して計算できます。
+          </p>
+          <p class="text-amber-300 font-medium">
+            👉 現在ターゲットは <span class="font-mono font-bold">-20 m/s（接近中）</span> に設定されています。fb_up が小さく、fb_down が大きくなっていることに注目してください！
+          </p>
+        `,
+        preset: { distance: 55, velocity: -20, modulation: 'triangle' }
+      },
+      4: {
+        title: "STEP 4：ミキサー（乗算）と FFT 周波数解析",
+        body: `
+          <p class="mb-2">
+            77GHzという超高周波をそのままデジタル処理するのは大変です。そこでレーダー内部の<strong>「ミキサー」</strong>という回路で、送信波（TX）と受信波（RX）を掛け合わせます。
+          </p>
+          <p class="text-slate-300">
+            すると2つの周波数の引き算にあたる<strong>「うなり（ビート信号）」</strong>（数kHz〜数MHzの扱いやすい低周波）だけが取り出せます（グラフ③左）。最後にこれを <strong>FFT（高速フーリエ変換）</strong>にかけると、グラフ③右のように「どの周波数が強いか」が鋭いピークとして現れ、コンピュータが瞬時に距離と速度を算出します。
+          </p>
+        `,
+        preset: { distance: 65, velocity: 15, modulation: 'triangle' }
+      }
+    };
+
+    // ==========================================
+    // 3. Quiz Data
+    // ==========================================
+    const quizData = [
+      {
+        question: "Q1. ターゲットが静止しているとき、ターゲットまでの「距離」が遠くなると、ビート周波数（fb）はどうなりますか？",
+        options: [
+          "大きくなる（高くなる）",
+          "小さくなる（低くなる）",
+          "変化しない"
+        ],
+        correct: 0,
+        explanation: "正解！距離が遠いほど電波の往復時間遅れ（Δt）が大きくなり、その間に送信周波数が大きく変化するため、受信波との周波数差（fb）は大きくなります。"
+      },
+      {
+        question: "Q2. ターゲットがレーダーに向かって「近づいて」くるとき、ドップラー効果によって受信波（RX）の周波数はどちらにシフトしますか？",
+        options: [
+          "低い方（下方向）へシフトする",
+          "高い方（上方向）へシフトする",
+          "左右（時間方向）にだけシフトする"
+        ],
+        correct: 1,
+        explanation: "正解！音源や反射体が近づくときは波長が圧縮されるため、ドップラーシフト（fd）はプラスになり、受信波全体が上方向（高周波側）へシフトします。"
+      },
+      {
+        question: "Q3. 受信波（RX）と送信波（TX）をミキサーで掛け合わせて「ビート信号」を作る最大のメリットは何ですか？",
+        options: [
+          "電波の飛距離を10倍に伸ばすため",
+          "超高周波（77GHz帯）を、処理しやすい低い周波数差（kHz〜MHz帯）に変換するため",
+          "ターゲットの色や形をカメラのように撮影するため"
+        ],
+        correct: 1,
+        explanation: "正解！77GHzの波を直接サンプリングするには超高性能な機器が必要ですが、差分のビート周波数に変換することで、一般的なマイコンやDSPで高速にFFT解析できるようになります。"
+      }
+    ];
+
+    // ==========================================
+    // 4. DOM Elements & Event Listeners
+    // ==========================================
+    const sliderDist = document.getElementById('slider-distance');
+    const sliderVel = document.getElementById('slider-velocity');
+    const valDist = document.getElementById('val-distance');
+    const valVel = document.getElementById('val-velocity');
+
+    sliderDist.addEventListener('input', (e) => {
+      state.distance = Number(e.target.value);
+      updateUI();
+    });
+
+    sliderVel.addEventListener('input', (e) => {
+      state.velocity = Number(e.target.value);
+      updateUI();
+    });
+
+    function setVelocityZero() {
+      state.velocity = 0;
+      sliderVel.value = 0;
+      updateUI();
+    }
+
+    function togglePlay() {
+      state.isPlaying = !state.isPlaying;
+      document.getElementById('play-icon').textContent = state.isPlaying ? '⏸' : '▶';
+      document.getElementById('play-text').textContent = state.isPlaying ? '一時停止' : '再生';
+    }
+
+    function toggleSlowMo() {
+      state.isSlowMo = !state.isSlowMo;
+      const btn = document.getElementById('btn-slowmo');
+      if (state.isSlowMo) {
+        btn.classList.add('bg-sky-500/20', 'border-sky-500', 'text-sky-300');
+        btn.classList.remove('bg-slate-800', 'border-slate-700', 'text-slate-300');
+      } else {
+        btn.classList.remove('bg-sky-500/20', 'border-sky-500', 'text-sky-300');
+        btn.classList.add('bg-slate-800', 'border-slate-700', 'text-slate-300');
+      }
+    }
+
+    function setModulation(type) {
+      state.modulation = type;
+      const btnTri = document.getElementById('mod-triangle');
+      const btnSaw = document.getElementById('mod-sawtooth');
+
+      if (type === 'triangle') {
+        btnTri.className = "py-2 px-3 rounded-xl text-xs font-bold border transition bg-sky-500/20 border-sky-500 text-sky-300";
+        btnSaw.className = "py-2 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200";
+        document.getElementById('beat-triangle-box').classList.remove('hidden');
+        document.getElementById('beat-sawtooth-box').classList.add('hidden');
+      } else {
+        btnSaw.className = "py-2 px-3 rounded-xl text-xs font-bold border transition bg-sky-500/20 border-sky-500 text-sky-300";
+        btnTri.className = "py-2 px-3 rounded-xl text-xs font-bold border transition bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200";
+        document.getElementById('beat-triangle-box').classList.add('hidden');
+        document.getElementById('beat-sawtooth-box').classList.remove('hidden');
+      }
+      updateUI();
+    }
+
+    function selectStep(stepNum) {
+      state.currentStep = stepNum;
+      const data = stepsData[stepNum];
+
+      // Update button styles
+      for (let i = 1; i <= 4; i++) {
+        const btn = document.getElementById(`btn-step-${i}`);
+        const label = btn.querySelector('div:first-child');
+        if (i === stepNum) {
+          btn.className = "step-btn text-left p-3 rounded-xl border transition-all bg-sky-500/15 border-sky-500 text-white shadow-md";
+          label.className = "text-xs font-bold text-sky-400";
+        } else {
+          btn.className = "step-btn text-left p-3 rounded-xl border transition-all bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700";
+          label.className = "text-xs font-bold text-slate-400";
+        }
+      }
+
+      // Update explanation box
+      document.getElementById('step-explanation').innerHTML = `
+        <h4 class="font-bold text-base text-sky-300 mb-1.5">${data.title}</h4>
+        ${data.body}
+      `;
+
+      // Apply step preset to simulator
+      if (data.preset) {
+        state.distance = data.preset.distance;
+        state.velocity = data.preset.velocity;
+        sliderDist.value = state.distance;
+        sliderVel.value = state.velocity;
+        setModulation(data.preset.modulation);
+      }
+      updateUI();
+    }
+
+    // ==========================================
+    // 5. Physics Calculations & UI Readout Update
+    // ==========================================
+    function calculateRadarMetrics() {
+      const R = state.distance;
+      const v = state.velocity; // negative = approaching, positive = receding
+
+      // Round trip time delay (seconds)
+      const delaySec = (2 * R) / C;
+      const delayNs = delaySec * 1e9;
+
+      // Range beat frequency component: f_R = S * (2R / c)
+      const fR_Hz = SLOPE * delaySec;
+
+      // Doppler shift: f_d = -2 * v * fc / c
+      // Note: approaching (v < 0) => positive Doppler shift (+fd)
+      const fd_Hz = (-2 * v * FC) / C;
+
+      // Beat frequencies during Up-chirp and Down-chirp
+      // Up-chirp: f_RX(t) = f_TX(t - dt) + fd => f_TX(t) - f_RX(t) = f_R - fd
+      // Down-chirp: f_RX(t) = f_TX(t - dt) + fd => f_RX(t) - f_TX(t) = f_R + fd
+      const fbUp_Hz = Math.max(0, fR_Hz - fd_Hz);
+      const fbDown_Hz = Math.max(0, fR_Hz + fd_Hz);
+
+      return {
+        delayNs,
+        fR_kHz: fR_Hz / 1e3,
+        fd_kHz: fd_Hz / 1e3,
+        fbUp_kHz: fbUp_Hz / 1e3,
+        fbDown_kHz: fbDown_Hz / 1e3,
+        R,
+        v
+      };
+    }
+
+    function updateUI() {
+      valDist.textContent = state.distance;
+      valVel.textContent = (state.velocity > 0 ? '+' : '') + state.velocity;
+
+      const badge = document.getElementById('velocity-status-badge');
+      if (state.velocity === 0) {
+        badge.innerHTML = '状態：ターゲットは<span class="text-slate-200 font-semibold">静止</span>しています（ドップラー効果なし）';
+      } else if (state.velocity < 0) {
+        badge.innerHTML = `状態：レーダーに<span class="text-sky-400 font-bold">接近中</span>（受信周波数が高くなる）`;
+      } else {
+        badge.innerHTML = `状態：レーダーから<span class="text-amber-400 font-bold">離反中</span>（受信周波数が低くなる）`;
+      }
+
+      const m = calculateRadarMetrics();
+      document.getElementById('calc-delay').textContent = m.delayNs.toFixed(1);
+      document.getElementById('calc-doppler').textContent = (m.fd_kHz > 0 ? '+' : '') + m.fd_kHz.toFixed(2);
+      document.getElementById('calc-fb-up').textContent = m.fbUp_kHz.toFixed(1);
+      document.getElementById('calc-fb-down').textContent = m.fbDown_kHz.toFixed(1);
+      document.getElementById('calc-fb-single').textContent = m.fbUp_kHz.toFixed(1);
+
+      document.getElementById('res-dist').textContent = m.R.toFixed(1) + 'm';
+      document.getElementById('res-vel').textContent = (m.v > 0 ? '+' : '') + m.v.toFixed(1) + 'm/s';
+    }
+
+    // ==========================================
+    // 6. Canvas Setup & Responsive Sizing
+    // ==========================================
+    const sceneCanvas = document.getElementById('sceneCanvas');
+    const chirpCanvas = document.getElementById('chirpCanvas');
+    const beatWaveCanvas = document.getElementById('beatWaveCanvas');
+    const fftCanvas = document.getElementById('fftCanvas');
+
+    function resizeCanvases() {
+      const dpr = window.devicePixelRatio || 1;
+      [sceneCanvas, chirpCanvas, beatWaveCanvas, fftCanvas].forEach(canvas => {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width > 0) {
+          canvas.width = rect.width * dpr;
+          const cssHeight = parseInt(canvas.getAttribute('height'), 10);
+          canvas.height = cssHeight * dpr;
+          const ctx = canvas.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      });
+    }
+
+    window.addEventListener('resize', resizeCanvases);
+
+    // ==========================================
+    // 7. Drawing Functions for Each Canvas
+    // ==========================================
+
+    // --- 7A. Physical Scene Canvas ---
+    function drawSceneCanvas() {
+      const ctx = sceneCanvas.getContext('2d');
+      const w = sceneCanvas.getBoundingClientRect().width;
+      const h = parseInt(sceneCanvas.getAttribute('height'), 10);
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle background grid
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.5)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+
+      // Ground road line
+      const groundY = h - 34;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(20, groundY);
+      ctx.lineTo(w - 20, groundY);
+      ctx.stroke();
+
+      // Distance markers along the road
+      ctx.fillStyle = '#64748b';
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'center';
+      const radarX = 68;
+      const maxTargetX = w - 85;
+      const minTargetX = radarX + 120;
+
+      for (let d = 20; d <= 100; d += 20) {
+        const ratio = (d - 10) / 90;
+        const mx = minTargetX + ratio * (maxTargetX - minTargetX);
+        ctx.beginPath();
+        ctx.moveTo(mx, groundY);
+        ctx.lineTo(mx, groundY + 6);
+        ctx.stroke();
+        ctx.fillText(`${d}m`, mx, groundY + 19);
+      }
+
+      // Calculate target X position based on state.distance (10m..100m)
+      const distRatio = (state.distance - 10) / 90;
+      const targetX = minTargetX + distRatio * (maxTargetX - minTargetX);
+
+      // Draw Radar Unit (Left)
+      ctx.save();
+      ctx.translate(radarX, groundY);
+      // Stand
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-10, -28, 20, 28);
+      // Radar Sensor Box
+      ctx.fillStyle = '#0ea5e9';
+      ctx.beginPath();
+      ctx.roundRect(-18, -56, 36, 32, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // Emitter dish
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(18, -40, 6, -Math.PI / 2, Math.PI / 2);
+      ctx.fill();
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 11px "Noto Sans JP", sans-serif';
+      ctx.fillText('FMCWレーダー', 0, 19);
+      ctx.restore();
+
+      // Draw Chirp Waves Traveling Between Radar and Target
+      const waveStartX = radarX + 26;
+      const waveEndX = targetX - 36;
+      const span = Math.max(20, waveEndX - waveStartX);
+
+      // 1) Transmitted Wave (TX - Cyan, moving right, chirp frequency increases along wave)
+      const txY = groundY - 52;
+      ctx.save();
+      ctx.beginPath();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.2;
+      for (let px = 0; px <= span; px += 2) {
+        const u = px / span; // 0 to 1
+        // Chirp phase: frequency increases linearly as wave propagates
+        const chirpFreq = 18 + 26 * ((u - state.time * 0.45 + 10) % 1);
+        const phase = u * chirpFreq - state.time * 8;
+        // Fade edges slightly
+        const env = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+        const y = txY + Math.sin(phase) * 9 * (0.3 + 0.7 * env);
+        if (px === 0) ctx.moveTo(waveStartX + px, y);
+        else ctx.lineTo(waveStartX + px, y);
+      }
+      ctx.stroke();
+
+      // Arrow on TX wave
+      const txArrowX = waveStartX + ((state.time * 90) % span);
+      drawArrowHead(ctx, txArrowX, txY - 14, 1, '#38bdf8');
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 11px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('送信波 (TX)', waveStartX + 4, txY - 16);
+      ctx.restore();
+
+      // 2) Reflected Wave (RX - Amber, moving left, shifted by Doppler & delayed)
+      const rxY = groundY - 24;
+      ctx.save();
+      ctx.beginPath();
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 2.2;
+      // Doppler visual compression/expansion
+      const dopplerFactor = 1 - (state.velocity / 120);
+      for (let px = 0; px <= span; px += 2) {
+        const u = px / span; // 0 at radar, 1 at target
+        const distFromTarget = 1 - u;
+        const chirpFreq = (18 + 26 * ((distFromTarget - state.time * 0.45 + 10) % 1)) * dopplerFactor;
+        const phase = distFromTarget * chirpFreq - state.time * 8;
+        const env = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+        const y = rxY + Math.sin(phase) * 9 * (0.3 + 0.7 * env);
+        if (px === 0) ctx.moveTo(waveStartX + px, y);
+        else ctx.lineTo(waveStartX + px, y);
+      }
+      ctx.stroke();
+
+      // Arrow on RX wave
+      const rxArrowX = waveEndX - ((state.time * 90) % span);
+      drawArrowHead(ctx, rxArrowX, rxY + 15, -1, '#fb923c');
+      ctx.fillStyle = '#fb923c';
+      ctx.font = 'bold 11px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('反射波 (RX)', waveEndX - 4, rxY + 20);
+      ctx.restore();
+
+      // Draw Target Car (Right)
+      ctx.save();
+      ctx.translate(targetX, groundY);
+
+      // Motion lines if moving
+      if (state.velocity !== 0) {
+        ctx.strokeStyle = state.velocity < 0 ? '#38bdf8' : '#fb923c';
+        ctx.lineWidth = 2;
+        const dir = state.velocity < 0 ? -1 : 1; // -1 left (approaching), +1 right (receding)
+        const offset = (state.time * 25) % 15;
+        for (let i = 0; i < 3; i++) {
+          const ly = -16 - i * 11;
+          const lx = dir * (38 + offset);
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx + dir * 14, ly);
+          ctx.stroke();
+        }
+      }
+
+      // Car body
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.roundRect(-32, -26, 64, 18, 5);
+      ctx.fill();
+      // Car cabin
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.moveTo(-20, -26);
+      ctx.lineTo(-10, -40);
+      ctx.lineTo(16, -40);
+      ctx.lineTo(24, -26);
+      ctx.closePath();
+      ctx.fill();
+      // Window
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.moveTo(-16, -27);
+      ctx.lineTo(-8, -37);
+      ctx.lineTo(13, -37);
+      ctx.lineTo(19, -27);
+      ctx.closePath();
+      ctx.fill();
+      // Wheels
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      [-18, 18].forEach(wx => {
+        ctx.beginPath();
+        ctx.arc(wx, -7, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Label above target
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 11px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`ターゲット (${state.distance}m)`, 0, -48);
+      ctx.restore();
+    }
+
+    function drawArrowHead(ctx, x, y, dir, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x + dir * 6, y);
+      ctx.lineTo(x - dir * 4, y - 4);
+      ctx.lineTo(x - dir * 4, y + 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // --- 7B. Frequency vs Time (Chirp Diagram) ---
+    function drawChirpCanvas() {
+      const ctx = chirpCanvas.getContext('2d');
+      const w = chirpCanvas.getBoundingClientRect().width;
+      const h = parseInt(chirpCanvas.getAttribute('height'), 10);
+
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 54;
+      const padR = 24;
+      const padT = 28;
+      const padB = 34;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+
+      // Grid & Axes
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const gy = padT + (plotH * i) / 4;
+        ctx.beginPath();
+        ctx.moveTo(padL, gy);
+        ctx.lineTo(padL + plotW, gy);
+        ctx.stroke();
+      }
+
+      // Main Axes
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(padL, padT);
+      ctx.lineTo(padL, padT + plotH);
+      ctx.lineTo(padL + plotW, padT + plotH);
+      ctx.stroke();
+
+      // Axis Labels
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('77.15 GHz', padL - 6, padT + 8);
+      ctx.fillText('周波数 (f)', padL - 6, padT + plotH / 2 + 4);
+      ctx.fillText('77.00 GHz', padL - 6, padT + plotH);
+
+      ctx.textAlign = 'center';
+      ctx.fillText('時間 (t) →', padL + plotW / 2, h - 8);
+
+      // Visual scaling for clear educational display:
+      // Delay shift dx proportional to distance (10m..100m -> 14px..78px)
+      const delayPx = 10 + ((state.distance - 10) / 90) * 65;
+      // Doppler vertical shift dy proportional to -velocity (-30..+30 -> +34px..-34px)
+      // Approaching (v < 0) => RX shifts UP (smaller y in canvas)
+      const dopplerPy = (state.velocity / 30) * 34;
+
+      const fMinY = padT + plotH - 36;
+      const fMaxY = padT + 38;
+
+      // Helper function to get TX frequency Y at screen x
+      const numCycles = 2;
+      const cycleW = plotW / numCycles;
+
+      function getTxY(xRel) {
+        const localX = ((xRel % cycleW) + cycleW) % cycleW;
+        const u = localX / cycleW; // 0 to 1
+        if (state.modulation === 'triangle') {
+          const tri = u < 0.5 ? (u * 2) : (2 - u * 2);
+          return fMinY - tri * (fMinY - fMaxY);
+        } else {
+          return fMinY - u * (fMinY - fMaxY);
+        }
+      }
+
+      // 1) Draw Shaded Beat Frequency Region between TX and RX
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padL, padT, plotW, plotH);
+      ctx.clip();
+
+      // Highlight vertical beat difference band on the first cycle
+      const sampleUpX = padL + cycleW * (state.modulation === 'triangle' ? 0.32 : 0.55);
+      const txUpY = getTxY(sampleUpX - padL);
+      const rxUpY = getTxY(sampleUpX - padL - delayPx) + dopplerPy;
+
+      // Draw shaded region across valid overlap
+      ctx.fillStyle = 'rgba(52, 211, 153, 0.12)';
+      ctx.beginPath();
+      for (let x = padL + delayPx; x <= padL + plotW; x += 3) {
+        const y1 = getTxY(x - padL);
+        if (x === padL + delayPx) ctx.moveTo(x, y1);
+        else ctx.lineTo(x, y1);
+      }
+      for (let x = padL + plotW; x >= padL + delayPx; x -= 3) {
+        const y2 = getTxY(x - padL - delayPx) + dopplerPy;
+        ctx.lineTo(x, y2);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // 2) Draw TX Line (Solid Cyan)
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      for (let x = padL; x <= padL + plotW; x += 2) {
+        const y = getTxY(x - padL);
+        if (x === padL) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // 3) Draw RX Line (Dashed Amber, shifted right by delayPx and vertically by dopplerPy)
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 2.8;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      for (let x = padL + delayPx; x <= padL + plotW; x += 2) {
+        const y = getTxY(x - padL - delayPx) + dopplerPy;
+        if (x === padL + delayPx) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 4) Visual Annotations (Δt horizontal arrow, fb_up / fb_down vertical brackets)
+      // Horizontal delay Δt arrow near bottom left
+      const peak1X = padL + (state.modulation === 'triangle' ? cycleW * 0.5 : cycleW);
+      const peak2X = peak1X + delayPx;
+      if (peak2X < padL + plotW - 10) {
+        const dtY = fMaxY - 14;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(peak1X, fMaxY);
+        ctx.lineTo(peak1X, dtY - 4);
+        ctx.moveTo(peak2X, fMaxY + dopplerPy);
+        ctx.lineTo(peak2X, dtY - 4);
+        ctx.moveTo(peak1X, dtY);
+        ctx.lineTo(peak2X, dtY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = 'bold 11px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('Δt', (peak1X + peak2X) / 2, dtY - 5);
+      }
+
+      // Vertical Beat Frequency Callout 1 (Up-chirp: fb_up)
+      drawVerticalBracket(
+        ctx,
+        sampleUpX,
+        txUpY,
+        rxUpY,
+        state.modulation === 'triangle' ? 'fb_up' : 'fb',
+        '#34d399'
+      );
+
+      // Vertical Beat Frequency Callout 2 (Down-chirp: fb_down) if Triangle wave
+      if (state.modulation === 'triangle') {
+        const sampleDownX = padL + cycleW * 0.78;
+        const txDownY = getTxY(sampleDownX - padL);
+        const rxDownY = getTxY(sampleDownX - padL - delayPx) + dopplerPy;
+        drawVerticalBracket(
+          ctx,
+          sampleDownX,
+          txDownY,
+          rxDownY,
+          'fb_down',
+          '#34d399'
+        );
+      }
+
+      // Moving Time Scanner Cursor
+      const scanX = padL + ((state.time * 85) % plotW);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(scanX, padT);
+      ctx.lineTo(scanX, padT + plotH);
+      ctx.stroke();
+
+      // Dots at scanner intersection
+      const curTxY = getTxY(scanX - padL);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(scanX, curTxY, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (scanX >= padL + delayPx) {
+        const curRxY = getTxY(scanX - padL - delayPx) + dopplerPy;
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.arc(scanX, curRxY, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawVerticalBracket(ctx, x, y1, y2, label, color) {
+      if (Math.abs(y2 - y1) < 3) return;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y1);
+      ctx.lineTo(x, y2);
+      // Ticks
+      ctx.moveTo(x - 4, y1);
+      ctx.lineTo(x + 4, y1);
+      ctx.moveTo(x - 4, y2);
+      ctx.lineTo(x + 4, y2);
+      ctx.stroke();
+
+      // Pill badge for label
+      const midY = (y1 + y2) / 2;
+      ctx.font = 'bold 11px monospace';
+      const textW = ctx.measureText(label).width;
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(x + 6, midY - 9, textW + 8, 18, 4);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.textAlign = 'left';
+      ctx.fillText(label, x + 10, midY + 4);
+      ctx.restore();
+    }
+
+    // --- 7C. Beat Signal Waveform (Time Domain) ---
+    function drawBeatWaveCanvas() {
+      const ctx = beatWaveCanvas.getContext('2d');
+      const w = beatWaveCanvas.getBoundingClientRect().width;
+      const h = parseInt(beatWaveCanvas.getAttribute('height'), 10);
+
+      ctx.clearRect(0, 0, w, h);
+
+      const midY = h / 2;
+      // Zero line
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, midY);
+      ctx.lineTo(w, midY);
+      ctx.stroke();
+
+      const m = calculateRadarMetrics();
+      // Map kHz (roughly 10kHz to 130kHz) to visual cycles across canvas (3 to 26 cycles)
+      const freqUpCycles = Math.max(2, m.fbUp_kHz * 0.22);
+      const freqDownCycles = Math.max(2, m.fbDown_kHz * 0.22);
+
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+
+      for (let x = 0; x <= w; x += 1.5) {
+        const u = x / w;
+        let cycles = freqUpCycles;
+        if (state.modulation === 'triangle' && u > 0.5) {
+          cycles = freqDownCycles;
+        }
+        const phase = u * cycles * Math.PI * 2 - state.time * 6;
+        const y = midY + Math.sin(phase) * (h * 0.36);
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Divider if triangle mode showing Up vs Down half
+      if (state.modulation === 'triangle' && state.velocity !== 0) {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(w / 2, 8);
+        ctx.lineTo(w / 2, h - 8);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px "Noto Sans JP", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('上昇区間 (fb_up)', 6, 14);
+        ctx.fillText('下降区間 (fb_down)', w / 2 + 6, 14);
+      }
+    }
+
+    // --- 7D. FFT Frequency Spectrum ---
+    function drawFftCanvas() {
+      const ctx = fftCanvas.getContext('2d');
+      const w = fftCanvas.getBoundingClientRect().width;
+      const h = parseInt(fftCanvas.getAttribute('height'), 10);
+
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 16;
+      const padR = 16;
+      const padB = 22;
+      const padT = 18;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+
+      // Axis line
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(padL, padT + plotH);
+      ctx.lineTo(padL + plotW, padT + plotH);
+      ctx.stroke();
+
+      // Frequency scale labels (0 kHz to 140 kHz)
+      const maxKHz = 140;
+      ctx.fillStyle = '#64748b';
+      ctx.font = '10px monospace';
+      ctx.textAlign = 'center';
+      [0, 35, 70, 105, 140].forEach(khz => {
+        const fx = padL + (khz / maxKHz) * plotW;
+        ctx.fillText(`${khz}k`, fx, h - 6);
+      });
+
+      const m = calculateRadarMetrics();
+      const peak1X = padL + Math.min(1, m.fbUp_kHz / maxKHz) * plotW;
+      const peak2X = padL + Math.min(1, m.fbDown_kHz / maxKHz) * plotW;
+
+      // Draw spectrum curve with noise floor + Gaussian peaks
+      ctx.beginPath();
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 2.2;
+
+      for (let x = padL; x <= padL + plotW; x += 1.5) {
+        // Subtle animated noise floor
+        const noise = (Math.sin(x * 0.4 + state.time * 12) + Math.cos(x * 0.9 - state.time * 9)) * 2.5 + 8;
+
+        let peakVal = 0;
+        if (state.modulation === 'triangle' && Math.abs(m.fbUp_kHz - m.fbDown_kHz) > 0.8) {
+          // Two distinct peaks for Up and Down chirps when moving
+          const g1 = Math.exp(-Math.pow(x - peak1X, 2) / 22) * (plotH * 0.78);
+          const g2 = Math.exp(-Math.pow(x - peak2X, 2) / 22) * (plotH * 0.78);
+          peakVal = Math.max(g1, g2);
+        } else {
+          // Single combined peak when stationary or sawtooth
+          peakVal = Math.exp(-Math.pow(x - peak1X, 2) / 24) * (plotH * 0.85);
+        }
+
+        const y = padT + plotH - Math.min(plotH, noise + peakVal);
+        if (x === padL) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Peak Labels
+      ctx.fillStyle = '#e9d5ff';
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'center';
+
+      if (state.modulation === 'triangle' && Math.abs(m.fbUp_kHz - m.fbDown_kHz) > 1.5) {
+        ctx.fillText(`up:${m.fbUp_kHz.toFixed(0)}k`, peak1X, padT + 6);
+        ctx.fillText(`dn:${m.fbDown_kHz.toFixed(0)}k`, peak2X, padT + 16);
+      } else {
+        ctx.fillText(`${m.fbUp_kHz.toFixed(1)} kHz`, peak1X, padT + 8);
+      }
+    }
+
+    // ==========================================
+    // 8. Main Animation Loop
+    // ==========================================
+    let lastTimestamp = 0;
+    function animate(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = (timestamp - lastTimestamp) / 1000;
+      lastTimestamp = timestamp;
+
+      if (state.isPlaying) {
+        const speedFactor = state.isSlowMo ? 0.25 : 1.0;
+        state.time += dt * speedFactor;
+      }
+
+      drawSceneCanvas();
+      drawChirpCanvas();
+      drawBeatWaveCanvas();
+      drawFftCanvas();
+
+      requestAnimationFrame(animate);
+    }
+
+    // ==========================================
+    // 9. Render Quiz Cards
+    // ==========================================
+    function renderQuiz() {
+      const container = document.getElementById('quiz-container');
+      container.innerHTML = quizData.map((q, qIdx) => {
+        const optionsHtml = q.options.map((opt, oIdx) => `
+          <button
+            onclick="handleQuizAnswer(${qIdx}, ${oIdx})"
+            id="q-${qIdx}-opt-${oIdx}"
+            class="w-full text-left p-3 rounded-xl border border-slate-800 bg-slate-950/80 hover:border-slate-600 text-xs sm:text-sm text-slate-200 transition flex items-center justify-between gap-2"
+          >
+            <span>${opt}</span>
+            <span class="status-icon font-bold"></span>
+          </button>
+        `).join('');
+
+        return `
+          <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between space-y-4">
+            <div class="space-y-3">
+              <p class="font-bold text-sm text-white leading-snug">${q.question}</p>
+              <div class="space-y-2">${optionsHtml}</div>
+            </div>
+            <div id="q-${qIdx}-feedback" class="hidden text-xs p-3 rounded-xl leading-relaxed"></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function handleQuizAnswer(qIdx, oIdx) {
+      const q = quizData[qIdx];
+      const isCorrect = oIdx === q.correct;
+
+      // Update score only on first attempt
+      if (!state.quizAnswered[qIdx]) {
+        state.quizAnswered[qIdx] = true;
+        if (isCorrect) {
+          state.quizScore++;
+          document.getElementById('quiz-score-badge').textContent = `現在の正解数: ${state.quizScore} / ${quizData.length}`;
+          if (state.quizScore === quizData.length) {
+            document.getElementById('quiz-score-badge').className = "px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500 text-xs font-bold text-emerald-300";
+            document.getElementById('quiz-score-badge').textContent = `🎉 全問正解！ (${state.quizScore} / ${quizData.length})`;
+          }
+        }
+      }
+
+      // Highlight selected & correct options
+      q.options.forEach((_, idx) => {
+        const btn = document.getElementById(`q-${qIdx}-opt-${idx}`);
+        const icon = btn.querySelector('.status-icon');
+        btn.disabled = true;
+
+        if (idx === q.correct) {
+          btn.className = "w-full text-left p-3 rounded-xl border border-emerald-500 bg-emerald-500/15 text-xs sm:text-sm text-emerald-200 font-semibold flex items-center justify-between gap-2";
+          icon.textContent = "⭕";
+        } else if (idx === oIdx && !isCorrect) {
+          btn.className = "w-full text-left p-3 rounded-xl border border-rose-500 bg-rose-500/15 text-xs sm:text-sm text-rose-200 flex items-center justify-between gap-2";
+          icon.textContent = "❌";
+        } else {
+          btn.className = "w-full text-left p-3 rounded-xl border border-slate-800/60 bg-slate-950/40 text-xs sm:text-sm text-slate-500 flex items-center justify-between gap-2";
+        }
+      });
+
+      const fb = document.getElementById(`q-${qIdx}-feedback`);
+      fb.classList.remove('hidden');
+      if (isCorrect) {
+        fb.className = "text-xs p-3 rounded-xl leading-relaxed bg-emerald-500/10 border border-emerald-500/30 text-emerald-200";
+        fb.textContent = q.explanation;
+      } else {
+        fb.className = "text-xs p-3 rounded-xl leading-relaxed bg-amber-500/10 border border-amber-500/30 text-amber-200";
+        fb.textContent = "惜しい！ " + q.explanation;
+      }
+    }
+
+    // ==========================================
+    // 10. Initialization on Window Load
+    // ==========================================
+    window.onload = function () {
+      resizeCanvases();
+      renderQuiz();
+      selectStep(1);
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
