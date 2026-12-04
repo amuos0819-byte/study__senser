@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MIMOミリ波レーダー 幾何学シミュレーター</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans JP', 'Inter', sans-serif;
+            background-color: #0b1120;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        /* カスタムレンジスライダー */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 3px;
+        }
+        .math-font {
+            font-family: 'Times New Roman', serif;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- ヘッダー -->
+    <header class="bg-slate-900/90 border-b border-slate-800 px-4 py-3 sticky top-0 z-20 backdrop-blur">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-400 font-bold">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-white">MIMOミリ波レーダー 幾何学ラボ</h1>
+                    <p class="text-xs text-slate-400">行路差・位相差から仮想アレイ・3D検知までを直感的に理解する</p>
+                </div>
+            </div>
+
+            <!-- ステップ切り替えナビゲーション -->
+            <nav class="flex bg-slate-950 p-1 rounded-xl border border-slate-800 w-full md:w-auto">
+                <button id="tab-1" onclick="switchStep(1)" class="flex-1 md:flex-none px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-sky-600 text-white shadow-lg shadow-sky-900/40">
+                    Step 1: 角度検知の基本
+                </button>
+                <button id="tab-2" onclick="switchStep(2)" class="flex-1 md:flex-none px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-400 hover:text-white">
+                    Step 2: MIMO仮想アレイ
+                </button>
+                <button id="tab-3" onclick="switchStep(3)" class="flex-1 md:flex-none px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-400 hover:text-white">
+                    Step 3: 2D vs 3D配置
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+        
+        <!-- 左側：インタラクティブ・キャンバス領域 (7〜8カラム) -->
+        <div class="lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden flex flex-col shadow-xl relative" style="min-height: 460px; height: 62vh;">
+                <!-- キャンバス上部のステータスバッジ -->
+                <div class="absolute top-3 left-3 z-10 flex flex-wrap gap-2 pointer-events-none">
+                    <span id="canvas-badge" class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-950/80 border border-slate-700 text-sky-400 backdrop-blur">
+                        ドラッグまたはスライダーでターゲット移動
+                    </span>
+                </div>
+                <div class="flex-1 w-full h-full relative" id="canvas-wrapper">
+                    <canvas id="mainCanvas"></canvas>
+                </div>
+            </div>
+
+            <!-- サブグラフ・ビジュアライザ領域（ステップごとに内容が変化） -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 id="sub-title" class="text-sm font-bold text-slate-200 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        各受信アンテナでの位相回転（フェーザ）と受信波形
+                    </h3>
+                    <span id="sub-legend" class="text-xs text-slate-400">間隔 d = λ/2</span>
+                </div>
+                <div class="w-full h-44 relative" id="sub-canvas-wrapper">
+                    <canvas id="subCanvas"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側：コントロール＆幾何学解説パネル (4〜5カラム) -->
+        <div class="lg:col-span-5 xl:col-span-4 flex flex-col gap-4">
+            
+            <!-- コントロールパネル -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                <h2 class="text-sm font-bold uppercase tracking-wider text-sky-400 mb-4 flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                    パラメータ操作
+                </h2>
+
+                <!-- Step 1 & Step 2 共通コントロール -->
+                <div id="ctrl-azimuth" class="mb-4">
+                    <div class="flex justify-between text-sm mb-1">
+                        <label class="font-medium text-slate-300">ターゲット左右角度 (Azimuth <span class="math-font">θ</span>)</label>
+                        <span id="val-azimuth" class="font-mono font-bold text-sky-400">+30°</span>
+                    </div>
+                    <input type="range" id="slider-azimuth" min="-60" max="60" value="30" step="1" class="w-full">
+                    <div class="flex justify-between text-[11px] text-slate-500 mt-1">
+                        <span>-60° (左)</span>
+                        <span>0° (正面)</span>
+                        <span>+60° (右)</span>
+                    </div>
+                </div>
+
+                <!-- Step 2 専用コントロール -->
+                <div id="ctrl-step2" class="hidden space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-2">送信アンテナ切り替え (TDM-MIMO)</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="setActiveTx(0)" id="btn-tx-0" class="py-2 px-3 rounded-xl text-xs font-bold border border-rose-500 bg-rose-500/20 text-rose-300 transition">Tx1 送信</button>
+                            <button onclick="setActiveTx(1)" id="btn-tx-1" class="py-2 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-400 hover:text-white transition">Tx2 送信</button>
+                            <button onclick="setActiveTx(2)" id="btn-tx-2" class="py-2 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-400 hover:text-white transition">両方合成 (仮想アレイ)</button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
+                        <span class="text-xs text-slate-300">複数ターゲット（近接2物体）テスト</span>
+                        <button id="btn-two-targets" onclick="toggleTwoTargets()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:border-sky-500 transition">
+                            OFF (1物体)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 3 専用コントロール -->
+                <div id="ctrl-step3" class="hidden space-y-4">
+                    <div>
+                        <div class="flex justify-between text-sm mb-1">
+                            <label class="font-medium text-slate-300">ターゲット上下角度 (Elevation <span class="math-font">φ</span>)</label>
+                            <span id="val-elevation" class="font-mono font-bold text-amber-400">+25°</span>
+                        </div>
+                        <input type="range" id="slider-elevation" min="-45" max="45" value="25" step="1" class="w-full">
+                        <div class="flex justify-between text-[11px] text-slate-500 mt-1">
+                            <span>-45° (下)</span>
+                            <span>0° (水平)</span>
+                            <span>+45° (上)</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-2">アンテナ基板レイアウト切替</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="setArrayMode('2D')" id="btn-mode-2d" class="py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-400 transition">
+                                2D配置 (横一列のみ)
+                            </button>
+                            <button onclick="setArrayMode('3D')" id="btn-mode-3d" class="py-2.5 px-3 rounded-xl text-xs font-bold border border-emerald-500 bg-emerald-500/20 text-emerald-300 transition">
+                                3D配置 (T68AOP型 L字)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- リアルタイム計算数値表示 -->
+                <div class="mt-4 pt-4 border-t border-slate-800 grid grid-cols-2 gap-3">
+                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+                        <div class="text-[11px] text-slate-400">隣接アンテナの行路差 <span class="math-font">ΔL</span></div>
+                        <div id="metric-path" class="text-base font-mono font-bold text-rose-400 mt-0.5">0.250 λ</div>
+                    </div>
+                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+                        <div class="text-[11px] text-slate-400">隣接アンテナの位相差 <span class="math-font">Δφ</span></div>
+                        <div id="metric-phase" class="text-base font-mono font-bold text-amber-400 mt-0.5">+90.0°</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 幾何学解説カード -->
+            <div id="explanation-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex-1 overflow-y-auto space-y-3 text-sm leading-relaxed text-slate-300">
+                <!-- JSで動的に内容を更新 -->
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // アプリケーション状態管理
+        const state = {
+            step: 1,
+            azimuth: 30,      // 左右角度 (deg)
+            elevation: 25,    // 上下角度 (deg)
+            activeTx: 2,      // Step 2: 0=Tx1, 1=Tx2, 2=Both(Virtual)
+            twoTargets: false,// Step 2: 2物体分離テスト
+            arrayMode: '3D',  // Step 3: '2D' or '3D'
+            time: 0,
+            isDragging: false
+        };
+
+        const mainCanvas = document.getElementById('mainCanvas');
+        const mainCtx = mainCanvas.getContext('2d');
+        const subCanvas = document.getElementById('subCanvas');
+        const subCtx = subCanvas.getContext('2d');
+
+        // 解説テキストデータベース
+        const explanations = {
+            1: `
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-400 text-xs">幾何学の核心 ①</span>
+                    斜めから届く電波の「行路差」
+                </h3>
+                <p>
+                    1つのアンテナだけでは「距離」しか分かりませんが、<strong>間隔 <span class="math-font">d</span>（通常は半波長 <span class="math-font">λ/2</span>）</strong>で並べた複数の受信アンテナ（Rx1〜Rx4）を使うと、角度が計算できます。
+                </p>
+                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs space-y-1.5">
+                    <div class="text-rose-400 font-bold">■ 赤い線（行路差 ΔL）に注目！</div>
+                    <p>ターゲットが右（<span class="math-font">θ > 0</span>）にあると、電波は右側のアンテナ（Rx4）に早く届き、左側のアンテナ（Rx1）には<strong>余分な距離 <span class="math-font">ΔL = d sinθ</span></strong> だけ遅れて届きます。</p>
+                </div>
+                <p>
+                    このわずかな距離の差（ミリ波なら数mm）によって、受信する波のタイミングがズレます（<strong>位相差 <span class="math-font">Δφ</span></strong>）。レーダーはこの位相差を逆算して角度 <span class="math-font">θ</span> を特定します。
+                </p>
+            `,
+            2: `
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-xs">幾何学の核心 ②</span>
+                    なぜTxを増やすとRxが増えたことになる？
+                </h3>
+                <p>
+                    電波の総移動距離は<strong>「往路（Tx→物体）＋ 復路（物体→Rx）」</strong>の合計です。
+                </p>
+                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs space-y-1.5">
+                    <div class="text-emerald-400 font-bold">■ 往復のズレを足し算するトリック</div>
+                    <p><strong>Tx2</strong> を <strong>Tx1</strong> から <span class="math-font">4d</span> だけ離して配置すると、Tx2から出た電波は往路の時点で <span class="math-font">4d sinθ</span> だけ余分に進みます。</p>
+                    <p>すると「Tx2送信 → Rx1〜4受信」の合計距離は、<strong>「Tx1送信 → 仮想のRx5〜8受信」</strong>の距離と<strong>幾何学的に完全に一致</strong>します！</p>
+                </div>
+                <p>
+                    下のグラフを見てください。「近接2物体」をONにすると、物理4本では1つの山に潰れてしまう2つの物体が、<strong>MIMO仮想8本ではクッキリ2つの山に分離</strong>できることが分かります。
+                </p>
+            `,
+            3: `
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 text-xs">幾何学の核心 ③</span>
+                    2Dと3Dは「縦のズレ」があるかどうか
+                </h3>
+                <p>
+                    2DモデルにもMIMOは搭載されていますが、すべてのアンテナが<strong>横一列</strong>に並んでいます。
+                </p>
+                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs space-y-1.5">
+                    <div class="text-amber-400 font-bold">■ 上下角度（Elevation）を動かしてみよう</div>
+                    <p><strong>2D配置</strong>に切り替えて上下角度を動かすと、すべてのアンテナに同じタイミングで電波が当たるため、<strong>縦の位相差がゼロ</strong>になり高さが分かりません。</p>
+                    <p>一方、<strong>3D配置（T68AOP型）</strong>では、TxとRxがL字型に立体配置されているため、<strong>縦方向にも仮想アレイ</strong>が生まれ、上下の角度も幾何学的に特定できます！</p>
+                </div>
+            `
+        };
+
+        // ステップ切り替え処理
+        function switchStep(stepNum) {
+            state.step = stepNum;
+
+            // タブスタイル更新
+            [1, 2, 3].forEach(i => {
+                const btn = document.getElementById(`tab-${i}`);
+                if (i === stepNum) {
+                    btn.className = "flex-1 md:flex-none px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-sky-600 text-white shadow-lg shadow-sky-900/40";
+                } else {
+                    btn.className = "flex-1 md:flex-none px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-400 hover:text-white";
+                }
+            });
+
+            // コントロール表示切替
+            document.getElementById('ctrl-step2').classList.toggle('hidden', stepNum !== 2);
+            document.getElementById('ctrl-step3').classList.toggle('hidden', stepNum !== 3);
+
+            // 解説テキスト更新
+            document.getElementById('explanation-card').innerHTML = explanations[stepNum];
+
+            // サブタイトル更新
+            const subTitle = document.getElementById('sub-title');
+            const subLegend = document.getElementById('sub-legend');
+            const badge = document.getElementById('canvas-badge');
+
+            if (stepNum === 1) {
+                badge.textContent = "Step 1: キャンバス上のターゲットをドラッグ、またはスライダー操作";
+                subTitle.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span>各受信アンテナでの位相回転（フェーザ）と到達タイミングのズレ`;
+                subLegend.textContent = "アンテナ間隔 d = λ/2";
+            } else if (stepNum === 2) {
+                badge.textContent = "Step 2: 2Tx × 4Rx が 8本の仮想受信アレイに拡張される幾何学";
+                subTitle.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span>角度スペクトル比較：物理Rx(4本) vs MIMO仮想アレイ(8本)`;
+                subLegend.textContent = "ビーム幅が半分になり角度分解能が2倍に向上";
+            } else if (stepNum === 3) {
+                badge.textContent = "Step 3: 基板正面図（左）と仮想アレイ（右）の立体幾何学";
+                subTitle.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span>横方向（Azimuth）と縦方向（Elevation）の位相差プロファイル`;
+                subLegend.textContent = "T68AOP (3Tx × 4Rx = 12仮想ch) 参考モデル";
+            }
+
+            updateMetrics();
+        }
+
+        // UIイベントリスナー
+        document.getElementById('slider-azimuth').addEventListener('input', (e) => {
+            state.azimuth = parseFloat(e.target.value);
+            document.getElementById('val-azimuth').textContent = (state.azimuth > 0 ? '+' : '') + state.azimuth + '°';
+            updateMetrics();
+        });
+
+        document.getElementById('slider-elevation').addEventListener('input', (e) => {
+            state.elevation = parseFloat(e.target.value);
+            document.getElementById('val-elevation').textContent = (state.elevation > 0 ? '+' : '') + state.elevation + '°';
+            updateMetrics();
+        });
+
+        function setActiveTx(idx) {
+            state.activeTx = idx;
+            [0, 1, 2].forEach(i => {
+                const btn = document.getElementById(`btn-tx-${i}`);
+                if (i === idx) {
+                    btn.className = "py-2 px-3 rounded-xl text-xs font-bold border border-emerald-500 bg-emerald-500/20 text-emerald-300 transition";
+                } else {
+                    btn.className = "py-2 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-400 hover:text-white transition";
+                }
+            });
+        }
+
+        function toggleTwoTargets() {
+            state.twoTargets = !state.twoTargets;
+            const btn = document.getElementById('btn-two-targets');
+            if (state.twoTargets) {
+                btn.textContent = "ON (近接2物体: θ と θ+16°)";
+                btn.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500 transition";
+            } else {
+                btn.textContent = "OFF (1物体)";
+                btn.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:border-sky-500 transition";
+            }
+        }
+
+        function setArrayMode(mode) {
+            state.arrayMode = mode;
+            const btn2d = document.getElementById('btn-mode-2d');
+            const btn3d = document.getElementById('btn-mode-3d');
+            if (mode === '2D') {
+                btn2d.className = "py-2.5 px-3 rounded-xl text-xs font-bold border border-sky-500 bg-sky-500/20 text-sky-300 transition";
+                btn3d.className = "py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-400 transition";
+            } else {
+                btn2d.className = "py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-400 transition";
+                btn3d.className = "py-2.5 px-3 rounded-xl text-xs font-bold border border-emerald-500 bg-emerald-500/20 text-emerald-300 transition";
+            }
+        }
+
+        function updateMetrics() {
+            const rad = state.azimuth * Math.PI / 180;
+            // d = lambda / 2 のとき ΔL = 0.5 * sin(theta) [lambda]
+            const deltaL = 0.5 * Math.sin(rad);
+            // Δφ = 2π * ΔL / λ = π * sin(theta) [rad] = 180 * sin(theta) [deg]
+            const deltaPhi = 180 * Math.sin(rad);
+
+            document.getElementById('metric-path').textContent = (deltaL >= 0 ? '+' : '') + deltaL.toFixed(3) + ' λ';
+            document.getElementById('metric-phase').textContent = (deltaPhi >= 0 ? '+' : '') + deltaPhi.toFixed(1) + '°';
+        }
+
+        // キャンバスリサイズ対応
+        function resizeCanvases() {
+            const dpr = window.devicePixelRatio || 1;
+            
+            const mainWrap = document.getElementById('canvas-wrapper');
+            mainCanvas.width = mainWrap.clientWidth * dpr;
+            mainCanvas.height = mainWrap.clientHeight * dpr;
+            mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const subWrap = document.getElementById('sub-canvas-wrapper');
+            subCanvas.width = subWrap.clientWidth * dpr;
+            subCanvas.height = subWrap.clientHeight * dpr;
+            subCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        window.addEventListener('resize', resizeCanvases);
+
+        // キャンバス上のドラッグ操作（Step 1, Step 2でターゲット角度を直感操作）
+        function handlePointer(e) {
+            if (state.step === 3) return;
+            const rect = mainCanvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+
+            const w = rect.width;
+            const h = rect.height;
+            const originX = w / 2;
+            const originY = h - 75;
+
+            const dx = x - originX;
+            const dy = originY - y;
+            if (dy > 20) {
+                let angle = Math.atan2(dx, dy) * 180 / Math.PI;
+                angle = Math.max(-60, Math.min(60, Math.round(angle)));
+                state.azimuth = angle;
+                document.getElementById('slider-azimuth').value = angle;
+                document.getElementById('val-azimuth').textContent = (angle > 0 ? '+' : '') + angle + '°';
+                updateMetrics();
+            }
+        }
+
+        mainCanvas.addEventListener('mousedown', (e) => { state.isDragging = true; handlePointer(e); });
+        window.addEventListener('mousemove', (e) => { if (state.isDragging) handlePointer(e); });
+        window.addEventListener('mouseup', () => { state.isDragging = false; });
+        mainCanvas.addEventListener('touchstart', (e) => { state.isDragging = true; handlePointer(e); }, { passive: true });
+        mainCanvas.addEventListener('touchmove', (e) => { if (state.isDragging) handlePointer(e); }, { passive: true });
+        mainCanvas.addEventListener('touchend', () => { state.isDragging = false; });
+
+        // ==========================================
+        // 描画ロジック：Step 1 (AoA基本幾何学)
+        // ==========================================
+        function drawStep1(ctx, w, h) {
+            const originX = w / 2;
+            const originY = h - 75;
+            const theta = state.azimuth * Math.PI / 180;
+            const sinT = Math.sin(theta);
+            const cosT = Math.cos(theta);
+
+            // 背景グリッド（同心円と角度線）
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            for (let r = 80; r <= 360; r += 80) {
+                ctx.beginPath();
+                ctx.arc(originX, originY, r, Math.PI * 1.1, Math.PI * 1.9);
+                ctx.stroke();
+            }
+            [-60, -30, 0, 30, 60].forEach(deg => {
+                const rad = deg * Math.PI / 180;
+                ctx.beginPath();
+                ctx.moveTo(originX, originY);
+                ctx.lineTo(originX + Math.sin(rad) * 360, originY - Math.cos(rad) * 360);
+                ctx.stroke();
+            });
+
+            // 受信アンテナ4本 (Rx1, Rx2, Rx3, Rx4)
+            const d = Math.min(54, w / 9); // 画面上のアンテナ間隔ピクセル
+            const rxX = [];
+            for (let i = 0; i < 4; i++) {
+                rxX.push(originX + (i - 1.5) * d);
+            }
+
+            // ターゲット位置
+            const targetDist = Math.min(h - 140, 270);
+            const targetX = originX + sinT * targetDist;
+            const targetY = originY - cosT * targetDist;
+
+            // ターゲットからの入射波面（平行波面のアニメーション）
+            const waveSpeed = state.time * 40;
+            const wavelengthPx = d * 2; // d = λ/2 なので λ = 2d
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, w, originY);
+            ctx.clip();
+
+            for (let dist = (waveSpeed % wavelengthPx); dist < 450; dist += wavelengthPx) {
+                // 波面の中心点
+                const wx = targetX - sinT * dist;
+                const wy = targetY + cosT * dist;
+                // 波面に垂直なベクトル (cosT, sinT)
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(wx - cosT * 400, wy - sinT * 400);
+                ctx.lineTo(wx + cosT * 400, wy + sinT * 400);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // 基準波面（一番最初に電波が当たる端のアンテナを通る波面）
+            // theta >= 0 なら Rx4(index 3) が最短、theta < 0 なら Rx1(index 0) が最短
+            const refIdx = theta >= 0 ? 3 : 0;
+            const refX = rxX[refIdx];
+
+            // 波面ライン（黄色破線）
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(refX - cosT * 240, originY - sinT * 240);
+            ctx.lineTo(refX + cosT * 240, originY + sinT * 240);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 各アンテナへの入射光線と「行路差 ΔL」の赤い強調線
+            rxX.forEach((ax, i) => {
+                // 基準波面から各アンテナまでの垂直距離（行路差）
+                // ベクトル (ax - refX, 0) と 入射方向ベクトル (-sinT, cosT) の内積
+                const pathDiffPx = (refX - ax) * sinT;
+                const projX = ax + sinT * pathDiffPx;
+                const projY = originY - cosT * pathDiffPx;
+
+                // 波面より奥（ターゲット側）からの入射線
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(projX + sinT * 180, projY - cosT * 180);
+                ctx.lineTo(projX, projY);
+                ctx.stroke();
+
+                // 行路差（赤い太線）
+                if (Math.abs(pathDiffPx) > 1) {
+                    ctx.strokeStyle = '#f43f5e';
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(projX, projY);
+                    ctx.lineTo(ax, originY);
+                    ctx.stroke();
+
+                    // 直角マーク
+                    const markSize = 6;
+                    const sgn = pathDiffPx > 0 ? 1 : -1;
+                    ctx.strokeStyle = '#fbbf24';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(projX + cosT * markSize * sgn, projY + sinT * markSize * sgn);
+                    ctx.lineTo(projX + cosT * markSize * sgn + sinT * markSize, projY + sinT * markSize * sgn - cosT * markSize);
+                    ctx.lineTo(projX + sinT * markSize, projY - cosT * markSize);
+                    ctx.stroke();
+                }
+            });
+
+            // 隣接アンテナ間の行路差ラベル表示
+            if (Math.abs(state.azimuth) >= 4) {
+                const labelIdx = theta >= 0 ? 2 : 1;
+                const ax = rxX[labelIdx];
+                const pathDiffPx = (refX - ax) * sinT;
+                const midX = ax + sinT * (pathDiffPx * 0.5);
+                const midY = originY - cosT * (pathDiffPx * 0.5);
+                ctx.fillStyle = '#fda4af';
+                ctx.font = 'bold 12px Inter, sans-serif';
+                ctx.fillText('ΔL = d·sinθ', midX + (theta >= 0 ? -75 : 10), midY - 6);
+            }
+
+            // 基板ベースラインとアンテナ素子
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(rxX[0] - 30, originY, (rxX[3] - rxX[0]) + 60, 26);
+            ctx.strokeStyle = '#475569';
+            ctx.strokeRect(rxX[0] - 30, originY, (rxX[3] - rxX[0]) + 60, 26);
+
+            rxX.forEach((ax, i) => {
+                // アンテナパッチ
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.roundRect(ax - 10, originY - 8, 20, 12, 3);
+                ctx.fill();
+
+                // ラベル
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = 'bold 11px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`Rx${i + 1}`, ax, originY + 18);
+            });
+
+            // 間隔 d の寸法線
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(rxX[0], originY + 35);
+            ctx.lineTo(rxX[1], originY + 35);
+            ctx.stroke();
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '11px Inter, sans-serif';
+            ctx.fillText('d = λ/2', (rxX[0] + rxX[1]) / 2, originY + 48);
+
+            // ターゲット描画
+            ctx.beginPath();
+            ctx.arc(targetX, targetY, 16, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(targetX, targetY, 8, 0, Math.PI * 2);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 12px Noto Sans JP, sans-serif';
+            ctx.fillText(`ターゲット (${state.azimuth > 0 ? '+' : ''}${state.azimuth}°)`, targetX, targetY - 22);
+        }
+
+        // サブキャンバス：Step 1 (フェーザ回転と波形ズレ)
+        function drawSubStep1(ctx, w, h) {
+            const theta = state.azimuth * Math.PI / 180;
+            const deltaPhi = Math.PI * Math.sin(theta); // 隣接位相差 [rad]
+            const colors = ['#38bdf8', '#818cf8', '#c084fc', '#f472b6'];
+
+            // 左半分：4つのフェーザ円（位相時計）
+            const circleAreaW = w * 0.52;
+            const radius = Math.min(26, circleAreaW / 11);
+
+            for (let i = 0; i < 4; i++) {
+                const cx = (circleAreaW / 4) * (i + 0.5);
+                const cy = h * 0.45;
+                // 基準はRx4（i=3）またはRx1（i=0）からの相対位相
+                const phase = -i * deltaPhi + state.time * 2.5;
+
+                // 円枠
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // 基準0度線
+                ctx.strokeStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.lineTo(cx + radius, cy);
+                ctx.stroke();
+
+                // 位相ベクトル針
+                const vx = cx + Math.cos(phase) * radius;
+                const vy = cy - Math.sin(phase) * radius;
+                ctx.strokeStyle = colors[i];
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.lineTo(vx, vy);
+                ctx.stroke();
+
+                ctx.fillStyle = colors[i];
+                ctx.beginPath();
+                ctx.arc(vx, vy, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // ラベル
+                const relDeg = ((-i * deltaPhi * 180 / Math.PI) % 360);
+                ctx.fillStyle = '#e2e8f0';
+                ctx.font = 'bold 11px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`Rx${i + 1}`, cx, cy + radius + 16);
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '10px monospace';
+                ctx.fillText(`${Math.round(-i * deltaPhi * 180 / Math.PI)}°`, cx, cy + radius + 29);
+            }
+
+            // 右半分：正弦波のズレ比較
+            const waveX = w * 0.55;
+            const waveW = w * 0.41;
+            const waveMidY = h * 0.5;
+            const amp = h * 0.32;
+
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(waveX, waveMidY);
+            ctx.lineTo(waveX + waveW, waveMidY);
+            ctx.stroke();
+
+            for (let i = 0; i < 4; i++) {
+                const phaseOffset = -i * deltaPhi + state.time * 2.5;
+                ctx.strokeStyle = colors[i];
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let px = 0; px <= waveW; px += 3) {
+                    const t = (px / waveW) * Math.PI * 2.5;
+                    const py = waveMidY - Math.sin(t + phaseOffset) * amp;
+                    if (px === 0) ctx.moveTo(waveX + px, py);
+                    else ctx.lineTo(waveX + px, py);
+                }
+                ctx.stroke();
+            }
+        }
+
+        // ==========================================
+        // 描画ロジック：Step 2 (MIMOと仮想アレイ)
+        // ==========================================
+        function drawStep2(ctx, w, h) {
+            const theta = state.azimuth * Math.PI / 180;
+            const sinT = Math.sin(theta);
+
+            // 上段：物理アンテナ配置 (Tx1, Tx2 と Rx1..Rx4)
+            const physY = h * 0.28;
+            const virtY = h * 0.72;
+            const unitD = Math.min(34, w / 14); // 1単位(d = λ/2)のピクセル幅
+            const startX = w * 0.5 - unitD * 4.5;
+
+            // タイトルラベル
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 12px Noto Sans JP, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('① 物理アンテナ配置（基板上：合計6本）', 20, physY - 42);
+            ctx.fillText('② 幾何学的に等価な「仮想受信アレイ」（合計8ch分）', 20, virtY - 42);
+
+            // 物理Tx位置: Tx1 = 0, Tx2 = 4d
+            const txPositions = [0, 4];
+            // 物理Rx位置: Rx1..Rx4 = 5d, 6d, 7d, 8d
+            const rxPositions = [5, 6, 7, 8];
+
+            // 物理基板ベース
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.roundRect(startX - 20, physY - 12, unitD * 8 + 40, 34, 6);
+            ctx.fill();
+
+            // Tx描画
+            txPositions.forEach((pos, idx) => {
+                const x = startX + pos * unitD;
+                const isSelected = (state.activeTx === idx || state.activeTx === 2);
+                ctx.fillStyle = isSelected ? (idx === 0 ? '#f43f5e' : '#fb923c') : '#475569';
+                ctx.beginPath();
+                ctx.roundRect(x - 11, physY - 8, 22, 16, 4);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 10px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`Tx${idx + 1}`, x, physY + 20);
+            });
+
+            // Tx1 - Tx2 間の距離表示 (4d)
+            ctx.strokeStyle = '#fb923c';
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.moveTo(startX, physY - 22);
+            ctx.lineTo(startX + 4 * unitD, physY - 22);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#fdba74';
+            ctx.font = '11px Inter, sans-serif';
+            ctx.fillText('間隔 = 4d', startX + 2 * unitD, physY - 27);
+
+            // Rx描画
+            rxPositions.forEach((pos, idx) => {
+                const x = startX + pos * unitD;
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.roundRect(x - 10, physY - 8, 20, 16, 4);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 10px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`Rx${idx + 1}`, x, physY + 20);
+            });
+
+            // 仮想アレイ描画 (8ch: 0..7)
+            const virtStartX = startX + unitD * 0.5;
+            ctx.fillStyle = '#0f172a';
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(virtStartX - 20, virtY - 12, unitD * 7 + 40, 36, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            for (let v = 0; v < 8; v++) {
+                const vx = virtStartX + v * unitD;
+                const fromTx = v < 4 ? 0 : 1;
+                const fromRx = v % 4;
+                const isActive = (state.activeTx === fromTx || state.activeTx === 2);
+
+                // 物理から仮想へのマッピング矢印（アニメーション線）
+                if (isActive) {
+                    const srcTxX = startX + txPositions[fromTx] * unitD;
+                    const srcRxX = startX + rxPositions[fromRx] * unitD;
+
+                    ctx.strokeStyle = fromTx === 0 ? 'rgba(244, 63, 94, 0.35)' : 'rgba(251, 146, 60, 0.35)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(srcRxX, physY + 22);
+                    ctx.bezierCurveTo(srcRxX, (physY + virtY) / 2, vx, (physY + virtY) / 2, vx, virtY - 12);
+                    ctx.stroke();
+                }
+
+                // 仮想アンテナ素子
+                ctx.fillStyle = isActive ? (fromTx === 0 ? '#f43f5e' : '#fb923c') : '#1e293b';
+                ctx.beginPath();
+                ctx.roundRect(vx - 10, virtY - 8, 20, 16, 4);
+                ctx.fill();
+
+                ctx.fillStyle = isActive ? '#ffffff' : '#64748b';
+                ctx.font = 'bold 9px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`V${v + 1}`, vx, virtY + 19);
+            }
+
+            // 補足説明テキスト（中央）
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '11px Noto Sans JP, sans-serif';
+            ctx.textAlign = 'center';
+            const totalDiff = (7 * 0.5 * sinT).toFixed(2);
+            ctx.fillText(`端から端までの開口長が 3d → 7d に拡大（最大行路差: ${totalDiff} λ）`, w / 2, virtY + 42);
+        }
+
+        // サブキャンバス：Step 2 (角度スペクトル / ビームフォーミング比較)
+        function drawSubStep2(ctx, w, h) {
+            const padL = 40, padR = 20, padT = 16, padB = 24;
+            const plotW = w - padL - padR;
+            const plotH = h - padT - padB;
+
+            // グリッドと軸
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            [-60, -30, 0, 30, 60].forEach(deg => {
+                const x = padL + ((deg + 60) / 120) * plotW;
+                ctx.beginPath();
+                ctx.moveTo(x, padT);
+                ctx.lineTo(x, padT + plotH);
+                ctx.stroke();
+
+                ctx.fillStyle = '#64748b';
+                ctx.font = '10px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${deg}°`, x, padT + plotH + 14);
+            });
+
+            // ターゲット角度リスト
+            const targets = [state.azimuth];
+            if (state.twoTargets) {
+                const second = state.azimuth > 35 ? state.azimuth - 16 : state.azimuth + 16;
+                targets.push(second);
+            }
+
+            // アレイファクタ計算関数 (N本, 間隔 d = lambda/2)
+            function calcSpectrum(numElements, scanDeg) {
+                const scanSin = Math.sin(scanDeg * Math.PI / 180);
+                let sumRe = 0, sumIm = 0;
+
+                targets.forEach(tDeg => {
+                    const tSin = Math.sin(tDeg * Math.PI / 180);
+                    for (let n = 0; n < numElements; n++) {
+                        const phase = Math.PI * n * (tSin - scanSin);
+                        sumRe += Math.cos(phase);
+                        sumIm += Math.sin(phase);
+                    }
+                });
+                const mag = Math.sqrt(sumRe * sumRe + sumIm * sumIm) / (numElements * targets.length);
+                return mag;
+            }
+
+            // 1. 物理Rxのみ (4本) のスペクトル描画（破線・グレー/スカイブルー）
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            for (let px = 0; px <= plotW; px += 2) {
+                const deg = -60 + (px / plotW) * 120;
+                const val = calcSpectrum(4, deg);
+                const py = padT + plotH - val * plotH * 0.92;
+                if (px === 0) ctx.moveTo(padL + px, py);
+                else ctx.lineTo(padL + px, py);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 2. MIMO仮想アレイ (8本) のスペクトル描画（実線・エメラルド）
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            for (let px = 0; px <= plotW; px += 2) {
+                const deg = -60 + (px / plotW) * 120;
+                const val = calcSpectrum(8, deg);
+                const py = padT + plotH - val * plotH * 0.92;
+                if (px === 0) ctx.moveTo(padL + px, py);
+                else ctx.lineTo(padL + px, py);
+            }
+            ctx.stroke();
+
+            // 凡例
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '11px Noto Sans JP, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('--- 物理アンテナのみ (4本：山が太く2物体が混ざる)', padL + 8, padT + 14);
+            ctx.fillStyle = '#34d399';
+            ctx.fillText('━ MIMO仮想アレイ (8本：鋭いピークで角度を分離)', padL + 8, padT + 30);
+        }
+
+        // ==========================================
+        // 描画ロジック：Step 3 (2D vs 3D アンテナ配置)
+        // ==========================================
+        function drawStep3(ctx, w, h) {
+            const azRad = state.azimuth * Math.PI / 180;
+            const elRad = state.elevation * Math.PI / 180;
+
+            const leftCenterX = w * 0.27;
+            const rightCenterX = w * 0.73;
+            const centerY = h * 0.52;
+            const gridUnit = Math.min(32, w / 22);
+
+            // 区切り線
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(w * 0.5, 30);
+            ctx.lineTo(w * 0.5, h - 30);
+            ctx.stroke();
+
+            // 見出し
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = 'bold 12px Noto Sans JP, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`物理基板レイアウト (${state.arrayMode}モデル)`, leftCenterX, 46);
+            ctx.fillText(`生成される仮想アンテナ群 (${state.arrayMode === '3D' ? '縦×横に展開' : '横一列のみ'})`, rightCenterX, 46);
+
+            // アンテナ座標定義 (単位: d = λ/2)
+            let txs = [], rxs = [];
+            if (state.arrayMode === '2D') {
+                // 2D: すべて横一列 (y = 0)
+                txs = [{ x: -3, y: 0, label: 'Tx1' }, { x: 1, y: 0, label: 'Tx2' }];
+                rxs = [
+                    { x: 2, y: 0, label: 'Rx1' },
+                    { x: 3, y: 0, label: 'Rx2' },
+                    { x: 4, y: 0, label: 'Rx3' },
+                    { x: 5, y: 0, label: 'Rx4' }
+                ];
+            } else {
+                // 3D (T68AOP参考): L字配置
+                txs = [
+                    { x: -2, y: -1, label: 'Tx1' },
+                    { x: 0,  y: 1,  label: 'Tx2' },
+                    { x: -2, y: 1,  label: 'Tx3' }
+                ];
+                rxs = [
+                    { x: 2, y: 0,  label: 'Rx1' },
+                    { x: 2, y: -1, label: 'Rx2' },
+                    { x: 1, y: 0,  label: 'Rx3' },
+                    { x: 1, y: -1, label: 'Rx4' }
+                ];
+            }
+
+            // 左側：物理基板の描画
+            const boardSize = gridUnit * 6.5;
+            ctx.fillStyle = '#132a1c';
+            ctx.strokeStyle = '#22c55e';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(leftCenterX - boardSize / 2, centerY - boardSize / 2, boardSize, boardSize, 10);
+            ctx.fill();
+            ctx.stroke();
+
+            // 物理Tx描画
+            txs.forEach(t => {
+                const px = leftCenterX + t.x * (gridUnit * 0.65);
+                const py = centerY + t.y * (gridUnit * 0.65);
+                ctx.fillStyle = '#f43f5e';
+                ctx.beginPath();
+                ctx.roundRect(px - 10, py - 10, 20, 20, 4);
+                ctx.fill();
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 9px Inter, sans-serif';
+                ctx.fillText(t.label, px, py + 3);
+            });
+
+            // 物理Rx描画
+            rxs.forEach(r => {
+                const px = leftCenterX + r.x * (gridUnit * 0.65);
+                const py = centerY + r.y * (gridUnit * 0.65);
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.roundRect(px - 10, py - 10, 20, 20, 4);
+                ctx.fill();
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 9px Inter, sans-serif';
+                ctx.fillText(r.label, px, py + 3);
+            });
+
+            // 右側：仮想アレイ (Tx座標 + Rx座標 の畳み込み)
+            const virtualPoints = [];
+            txs.forEach(t => {
+                rxs.forEach(r => {
+                    virtualPoints.push({ x: t.x + r.x, y: t.y + r.y });
+                });
+            });
+
+            // 重心でセンタリング
+            const avgX = virtualPoints.reduce((s, p) => s + p.x, 0) / virtualPoints.length;
+            const avgY = virtualPoints.reduce((s, p) => s + p.y, 0) / virtualPoints.length;
+
+            // グリッド背景
+            ctx.strokeStyle = '#1e293b';
+            for (let gx = -3; gx <= 3; gx++) {
+                ctx.beginPath();
+                ctx.moveTo(rightCenterX + gx * gridUnit, centerY - 3 * gridUnit);
+                ctx.lineTo(rightCenterX + gx * gridUnit, centerY + 3 * gridUnit);
+                ctx.stroke();
+            }
+            for (let gy = -3; gy <= 3; gy++) {
+                ctx.beginPath();
+                ctx.moveTo(rightCenterX - 3 * gridUnit, centerY + gy * gridUnit);
+                ctx.lineTo(rightCenterX + 3 * gridUnit, centerY + gy * gridUnit);
+                ctx.stroke();
+            }
+
+            // 仮想素子の位相色分け表示（AzimuthとElevationの両方による位相差）
+            virtualPoints.forEach(vp => {
+                const nx = vp.x - avgX;
+                const ny = vp.y - avgY;
+                const vx = rightCenterX + nx * gridUnit;
+                const vy = centerY + ny * gridUnit;
+
+                // 位相計算: φ = π * (nx * sin(az) + ny * sin(el))
+                const phase = Math.PI * (nx * Math.sin(azRad) - ny * Math.sin(elRad));
+                const hue = ((phase * 180 / Math.PI) % 360 + 360) % 360;
+
+                ctx.fillStyle = `hsl(${hue}, 85%, 60%)`;
+                ctx.beginPath();
+                ctx.arc(vx, vy, 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            });
+
+            // ステータス説明
+            ctx.fillStyle = state.arrayMode === '3D' ? '#34d399' : '#fbbf24';
+            ctx.font = 'bold 12px Noto Sans JP, sans-serif';
+            ctx.fillText(
+                state.arrayMode === '3D'
+                    ? '縦方向にも並んでいるため上下角度(Elevation)で色(位相)が変化！'
+                    : '横一列だけなので、上下角度を動かしても色(位相)が全く変わらない！',
+                w / 2,
+                h - 18
+            );
+        }
+
+        // サブキャンバス：Step 3 (横 vs 縦の位相差バー比較)
+        function drawSubStep3(ctx, w, h) {
+            const azPhase = 180 * Math.sin(state.azimuth * Math.PI / 180);
+            const elPhase = state.arrayMode === '3D' ? 180 * Math.sin(state.elevation * Math.PI / 180) : 0;
+
+            const barW = w * 0.35;
+            const leftX = w * 0.25;
+            const rightX = w * 0.75;
+            const midY = h * 0.52;
+
+            function drawGauge(cx, title, deg, active, color) {
+                ctx.fillStyle = '#e2e8f0';
+                ctx.font = 'bold 12px Noto Sans JP, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(title, cx, 24);
+
+                // バー背景
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.roundRect(cx - barW / 2, midY - 10, barW, 20, 10);
+                ctx.fill();
+
+                // 中央ゼロ線
+                ctx.strokeStyle = '#64748b';
+                ctx.beginPath();
+                ctx.moveTo(cx, midY - 16);
+                ctx.lineTo(cx, midY + 16);
+                ctx.stroke();
+
+                if (active) {
+                    const fillW = (deg / 180) * (barW / 2);
+                    ctx.fillStyle = color;
+                    ctx.beginPath();
+                    ctx.roundRect(fillW >= 0 ? cx : cx + fillW, midY - 10, Math.abs(fillW), 20, 6);
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = active ? color : '#64748b';
+                ctx.font = 'bold 13px monospace';
+                ctx.fillText(
+                    active ? `検知位相差: ${deg >= 0 ? '+' : ''}${deg.toFixed(1)}°` : '検知不能 (縦開口なし = 0.0°)',
+                    cx,
+                    midY + 36
+                );
+            }
+
+            drawGauge(leftX, '左右方向 (Azimuth) の位相差', azPhase, true, '#38bdf8');
+            drawGauge(rightX, '上下方向 (Elevation) の位相差', elPhase, state.arrayMode === '3D', '#f59e0b');
+        }
+
+        // メインアニメーションループ
+        function animate() {
+            state.time += 0.03;
+
+            const mainWrap = document.getElementById('canvas-wrapper');
+            const mw = mainWrap.clientWidth;
+            const mh = mainWrap.clientHeight;
+            mainCtx.clearRect(0, 0, mw, mh);
+
+            const subWrap = document.getElementById('sub-canvas-wrapper');
+            const sw = subWrap.clientWidth;
+            const sh = subWrap.clientHeight;
+            subCtx.clearRect(0, 0, sw, sh);
+
+            if (state.step === 1) {
+                drawStep1(mainCtx, mw, mh);
+                drawSubStep1(subCtx, sw, sh);
+            } else if (state.step === 2) {
+                drawStep2(mainCtx, mw, mh);
+                drawSubStep2(subCtx, sw, sh);
+            } else if (state.step === 3) {
+                drawStep3(mainCtx, mw, mh);
+                drawSubStep3(subCtx, sw, sh);
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        window.onload = function () {
+            resizeCanvases();
+            switchStep(1);
+            animate();
+        };
+    </script>
+</body>
+</html>
